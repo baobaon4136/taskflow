@@ -1,7 +1,8 @@
 import { getCurrentUser } from '@/lib/auth';
 import { getMemberRole } from '@/data/projects';
 import { createTask } from '@/data/tasks';
-import { dateOrNull, fail, ok } from '@/lib/api';
+import { dateOrNull, fail, idList, lockedFail, ok } from '@/lib/api';
+import { publish } from '@/lib/events';
 import { PRIORITIES, type Priority } from '@/lib/types';
 
 export async function POST(req: Request, { params }: { params: { id: string } }) {
@@ -9,6 +10,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   if (!user) return fail('Chưa đăng nhập', 401);
   const pid = Number(params.id);
   if ((await getMemberRole(pid, user.id)) !== 'Manager') return fail('Chỉ Project Manager mới được tạo task', 403);
+  const locked = await lockedFail(pid); if (locked) return locked;
 
   const b = await req.json().catch(() => ({}));
   const title = String(b.title ?? '').trim();
@@ -21,7 +23,8 @@ export async function POST(req: Request, { params }: { params: { id: string } })
 
   const id = await createTask(pid, {
     title, description: String(b.description ?? '').trim() || null, priority: b.priority as Priority,
-    startDate, dueDate, assigneeIds: (Array.isArray(b.assigneeIds) ? b.assigneeIds : []).map(Number).filter(Number.isInteger),
+    startDate, dueDate, assigneeIds: idList(b.assigneeIds), labelIds: idList(b.labelIds),
   }, user.id);
+  publish(pid, user.id);
   return ok({ id });
 }

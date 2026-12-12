@@ -1,5 +1,6 @@
 import { requireAdmin } from '@/lib/auth';
 import { listUsers, systemStats } from '@/data/users';
+import Link from 'next/link';
 import AdminUserRow from '@/components/AdminUserRow';
 
 export const dynamic = 'force-dynamic';
@@ -13,11 +14,14 @@ export default async function AdminPage() {
   ];
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold">Quản trị hệ thống</h1>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-2xl font-bold">Quản trị hệ thống</h1>
+        <Link href="/admin/audit" className="btn">📜 Nhật ký hệ thống</Link>
+      </div>
       <div className="grid grid-cols-2 gap-4 md:grid-cols-6">
         {stats.map(([label, value]) => (
           <div key={label as string} className="card text-center">
-            <div className="text-2xl font-bold text-indigo-400">{value}</div>
+            <div className="text-2xl font-bold text-teal-400">{value}</div>
             <div className="text-xs text-slate-500 dark:text-slate-400">{label}</div>
           </div>
         ))}

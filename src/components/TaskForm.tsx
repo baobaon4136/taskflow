@@ -1,16 +1,18 @@
 'use client';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { PRIORITIES, type Task } from '@/lib/types';
+import { PRIORITIES, type LabelRef, type Task } from '@/lib/types';
+import LabelChip from './LabelChip';
 import { useApi } from './useApi';
 
 interface Member { userId: number; fullName: string }
 
-export default function TaskForm({ projectId, members, task }: { projectId: number; members: Member[]; task?: Task }) {
+export default function TaskForm({ projectId, members, labels = [], task }: { projectId: number; members: Member[]; labels?: LabelRef[]; task?: Task }) {
   const { call, error, busy } = useApi();
   const router = useRouter();
   const [open, setOpen] = useState(!!task);
   const selected = new Set((task?.assigneeIds ?? '').split(',').filter(Boolean).map(Number));
+  const selectedLabels = new Set((task?.labels ?? []).map((l) => l.id));
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -20,6 +22,7 @@ export default function TaskForm({ projectId, members, task }: { projectId: numb
       title: fd.get('title'), description: fd.get('description'), priority: fd.get('priority'),
       startDate: fd.get('startDate'), dueDate: fd.get('dueDate'),
       assigneeIds: fd.getAll('assigneeIds').map(Number),
+      labelIds: fd.getAll('labelIds').map(Number),
     };
     const done = task
       ? await call(`/api/tasks/${task.id}`, 'PATCH', body)
@@ -52,6 +55,18 @@ export default function TaskForm({ projectId, members, task }: { projectId: numb
           ))}
         </div>
       </div>
+      {labels.length > 0 && (
+        <div>
+          <label className="label">Nhãn</label>
+          <div className="flex flex-wrap gap-3">
+            {labels.map((l) => (
+              <label key={l.id} className="flex items-center gap-1.5 text-sm">
+                <input type="checkbox" name="labelIds" value={l.id} defaultChecked={selectedLabels.has(l.id)} /> <LabelChip label={l} />
+              </label>
+            ))}
+          </div>
+        </div>
+      )}
       {error && <p className="text-sm text-red-400">{error}</p>}
       <div className="flex gap-2">
         <button className="btn" disabled={busy}>{task ? 'Lưu thay đổi' : 'Tạo công việc'}</button>

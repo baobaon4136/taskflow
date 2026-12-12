@@ -1,6 +1,7 @@
 import { createUser, findAuthByEmail } from '@/data/users';
 import { hashPassword } from '@/lib/password';
 import { setSessionCookie } from '@/lib/auth';
+import { audit } from '@/lib/audit';
 import { fail, ok } from '@/lib/api';
 
 export async function POST(req: Request) {
@@ -14,5 +15,6 @@ export async function POST(req: Request) {
   if (await findAuthByEmail(email)) return fail('Email đã được đăng ký', 409);
   const id = await createUser(fullName, email, hashPassword(password));
   await setSessionCookie(id);
+  await audit(id, 'register', `Đăng ký tài khoản mới: ${email}`);
   return ok();
 }

@@ -1,6 +1,6 @@
 import { getCurrentUser } from '@/lib/auth';
 import { addMemberByEmail, getMemberRole, removeMember } from '@/data/projects';
-import { fail, ok } from '@/lib/api';
+import { fail, lockedFail, ok } from '@/lib/api';
 
 type Ctx = { params: { id: string } };
 
@@ -9,6 +9,8 @@ async function guard(ctx: Ctx) {
   if (!user) return { err: fail('Chưa đăng nhập', 401) };
   const pid = Number(ctx.params.id);
   if ((await getMemberRole(pid, user.id)) !== 'Manager') return { err: fail('Chỉ Project Manager mới có quyền này', 403) };
+  const locked = await lockedFail(pid);
+  if (locked) return { err: locked };
   return { pid };
 }
 

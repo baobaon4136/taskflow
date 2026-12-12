@@ -1,0 +1,46 @@
+# Chạy cả hệ thống bằng một lệnh:  docker compose up --build
+# Sau đó mở http://localhost:3000   (tài khoản mẫu xem trong README)
+services:
+  db:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: ${SA_PASSWORD:-TaskFlow@12345}
+    ports:
+      - "1433:1433"
+    volumes:
+      - sqldata:/var/opt/mssql
+
+  db-init:            # tạo database + bảng (chạy một lần rồi thoát)
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    depends_on: [db]
+    environment:
+      SA_PASSWORD: ${SA_PASSWORD:-TaskFlow@12345}
+    volumes:
+      - ./database/schema.sql:/init/schema.sql:ro
+      - ./docker/init.sh:/init/init.sh:ro
+    entrypoint: ["/bin/sh", "/init/init.sh"]
+    restart: "no"
+
+  web:
+    build: .
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+    environment:
+      DB_SERVER: db
+      DB_PORT: "1433"
+      DB_NAME: TaskFlowDB
+      DB_USER: sa
+      DB_PASSWORD: ${SA_PASSWORD:-TaskFlow@12345}
+      AUTH_SECRET: ${AUTH_SECRET:-doi-chuoi-bi-mat-nay-khi-trien-khai-that}
+    ports:
+      - "3000:3000"
+    volumes:
+      - uploads:/app/uploads
+    # tạo dữ liệu mẫu (chỉ tạo nếu chưa có) rồi chạy web
+    command: ["sh", "-c", "node scripts/seed.mjs && npm start"]
+
+volumes:
+  sqldata:
+  uploads:

@@ -6,7 +6,7 @@ import { getMemberRole } from '@/data/projects';
 import { getTask } from '@/data/tasks';
 import { addAttachment } from '@/data/comments';
 import { logActivity } from '@/data/activity';
-import { fail, ok } from '@/lib/api';
+import { fail, lockedFail, ok } from '@/lib/api';
 
 const MAX = 5 * 1024 * 1024;
 const UPLOAD_DIR = path.join(process.cwd(), 'uploads');
@@ -16,6 +16,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   if (!user) return fail('Chưa đăng nhập', 401);
   const task = await getTask(Number(params.id));
   if (!task || !(await getMemberRole(task.projectId, user.id))) return fail('Không có quyền', 403);
+  const locked = await lockedFail(task.projectId); if (locked) return locked;
 
   const file = (await req.formData()).get('file');
   if (!(file instanceof File) || file.size === 0) return fail('Chưa chọn file');

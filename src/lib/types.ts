@@ -10,6 +10,8 @@ export interface User {
   email: string;
   systemRole: 'Admin' | 'User';
   isActive: boolean;
+  mustChangePassword: boolean;
+  avatarFile: string | null;
 }
 
 export interface Task {
@@ -23,4 +25,13 @@ export interface Task {
   dueDate: string | null;
   assigneeNames: string | null;
   assigneeIds: string | null; // "1,2,3"
+  subtaskTotal: number;
+  subtaskDone: number;
+  blockedCount: number; // số task phải xong trước mà chưa xong
+  labels: LabelRef[];
 }
+
+export interface LabelRef { id: number; name: string; color: string }
+export interface Subtask { id: number; taskId: number; title: string; isDone: boolean }
+
+export const LABEL_COLORS = ['#ef4444', '#f97316', '#eab308', '#22c55e', '#14b8a6', '#0ea5e9', '#8b5cf6', '#ec4899'] as const;

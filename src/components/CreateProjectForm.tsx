@@ -1,6 +1,7 @@
 'use client';
 import { useRouter } from 'next/navigation';
 import { useApi } from './useApi';
+import { TEMPLATES } from '@/lib/templates';
 
 export default function CreateProjectForm({ workspaces }: { workspaces: { id: number; name: string }[] }) {
   const { call, error, busy } = useApi();
@@ -22,6 +23,13 @@ export default function CreateProjectForm({ workspaces }: { workspaces: { id: nu
         {workspaces.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
       </select>
       <input name="name" className="input" placeholder="Tên dự án" required />
+      <div>
+        <label className="label">Bắt đầu từ mẫu</label>
+        <select name="templateKey" className="input">
+          <option value="">Dự án trống</option>
+          {TEMPLATES.map((t) => <option key={t.key} value={t.key}>{t.name} ({t.tasks.length} việc, {t.labels.length} nhãn)</option>)}
+        </select>
+      </div>
       <textarea name="description" className="input" rows={2} placeholder="Mô tả (không bắt buộc)" />
       {error && <p className="text-sm text-red-400">{error}</p>}
       <button className="btn" disabled={busy}>Tạo dự án</button>

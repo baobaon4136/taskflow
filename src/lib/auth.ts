@@ -38,9 +38,11 @@ export async function getCurrentUser(): Promise<User | null> {
   }
 }
 
-export async function requireUser(): Promise<User> {
+export async function requireUser(opts: { allowMustChange?: boolean } = {}): Promise<User> {
   const user = await getCurrentUser();
   if (!user) redirect('/login');
+  // Sau khi Admin đặt lại mật khẩu, người dùng bị buộc đổi mật khẩu trước khi dùng tiếp
+  if (user.mustChangePassword && !opts.allowMustChange) redirect('/profile?force=1');
   return user;
 }
 

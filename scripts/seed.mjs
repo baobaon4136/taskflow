@@ -45,21 +45,60 @@ if (!(await q('SELECT 1 x FROM Workspaces WHERE OwnerId=@mgr', { mgr })).length)
   for (const e of ['member1@taskflow.local', 'member2@taskflow.local'])
     await q(`INSERT INTO ProjectMembers(ProjectId,UserId,Role) VALUES(@pj,@u,N'Member')`, { pj, u: ids[e] });
 
+  // [tiêu đề, ưu tiên, trạng thái, ngày tạo, bắt đầu, hạn, ngày hoàn thành, người làm]  (số = lệch so với hôm nay)
   const tasks = [
-    ['Thiết kế giao diện trang chủ', 'High', 'In Progress', -10, -2, 'member1@taskflow.local'],
-    ['Xây dựng API đăng nhập', 'High', 'In Review', -7, 3, 'member2@taskflow.local'],
-    ['Thiết kế cơ sở dữ liệu', 'Medium', 'Done', -14, -5, 'member2@taskflow.local'],
-    ['Viết tài liệu hướng dẫn', 'Low', 'To Do', 0, 14, 'member1@taskflow.local'],
-    ['Kiểm thử chức năng giỏ hàng', 'Medium', 'To Do', 2, 9, 'member2@taskflow.local'],
+    ['Thiết kế cơ sở dữ liệu', 'Medium', 'Done', -14, -14, -5, -6, 'member2@taskflow.local'],
+    ['Phân tích yêu cầu', 'High', 'Done', -14, -14, -9, -10, 'member1@taskflow.local'],
+    ['Dựng khung dự án Next.js', 'Medium', 'Done', -12, -12, -7, -7, 'member2@taskflow.local'],
+    ['Thiết kế giao diện trang chủ', 'High', 'In Progress', -10, -10, -2, null, 'member1@taskflow.local'],
+    ['Xây dựng API đăng nhập', 'High', 'In Review', -7, -7, 3, null, 'member2@taskflow.local'],
+    ['Viết tài liệu hướng dẫn', 'Low', 'To Do', -3, 0, 14, null, 'member1@taskflow.local'],
+    ['Kiểm thử chức năng giỏ hàng', 'Medium', 'To Do', -2, 2, 9, null, 'member2@taskflow.local'],
+    ['Tối ưu truy vấn SQL', 'Low', 'To Do', -1, 3, 6, null, 'member1@taskflow.local'],
   ];
-  for (const [title, priority, status, s, d, who] of tasks) {
-    const day = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
-    const tid = (await q(`INSERT INTO Tasks(ProjectId,Title,Priority,Status,StartDate,DueDate,CreatedBy)
-      OUTPUT INSERTED.Id AS Id VALUES(@pj,@title,@priority,@status,@s,@d,@mgr)`,
-      { pj, title, priority, status, s: day(s), d: day(d), mgr }))[0].Id;
+  const day = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+  const pos = {};
+  const taskIds = {};
+  for (const [title, priority, status, c, s, d, done, who] of tasks) {
+    pos[status] = (pos[status] ?? 0) + 1;
+    const tid = (await q(`INSERT INTO Tasks(ProjectId,Title,Priority,Status,StartDate,DueDate,CreatedBy,CreatedAt,CompletedAt,Position)
+      OUTPUT INSERTED.Id AS Id
+      VALUES(@pj,@title,@priority,@status,@s,@d,@mgr,CAST(@c AS DATETIME2),CAST(@done AS DATETIME2),@pos)`,
+      { pj, title, priority, status, s: day(s), d: day(d), mgr, c: day(c), done: done === null ? null : day(done), pos: pos[status] }))[0].Id;
     await q('INSERT INTO TaskAssignees(TaskId,UserId) VALUES(@tid,@u)', { tid, u: ids[who] });
     await q(`INSERT INTO ActivityLogs(TaskId,UserId,Action,Detail) VALUES(@tid,@mgr,N'create',N'đã tạo công việc')`, { tid, mgr });
+    taskIds[title] = tid;
   }
+
+  // Thời gian làm việc mẫu (phút) để trang thống kê có số liệu giờ công
+  const times = [['Thiết kế giao diện trang chủ', 'member1@taskflow.local', 150], ['Xây dựng API đăng nhập', 'member2@taskflow.local', 95],
+                 ['Thiết kế cơ sở dữ liệu', 'member2@taskflow.local', 180], ['Phân tích yêu cầu', 'member1@taskflow.local', 120]];
+  for (const [title, who, minutes] of times)
+    await q(`INSERT INTO TimeEntries(TaskId,UserId,StartedAt,EndedAt) VALUES(@t,@u,DATEADD(MINUTE,-@m-60,SYSDATETIME()),DATEADD(MINUTE,-60,SYSDATETIME()))`,
+      { t: taskIds[title], u: ids[who], m: minutes });
+
+  // Phụ thuộc mẫu: Kiểm thử giỏ hàng cần "Xây dựng API đăng nhập" xong trước
+  await q('INSERT INTO TaskDependencies(TaskId,DependsOnId) VALUES(@a,@b)', { a: taskIds['Kiểm thử chức năng giỏ hàng'], b: taskIds['Xây dựng API đăng nhập'] });
+
+  // Nhãn màu + việc con (checklist) mẫu
+  const labelDefs = [['Frontend', '#0ea5e9'], ['Backend', '#8b5cf6'], ['Bug', '#ef4444'], ['Tài liệu', '#eab308'], ['Database', '#14b8a6']];
+  const L = {};
+  for (const [name, color] of labelDefs)
+    L[name] = (await q(`INSERT INTO Labels(ProjectId,Name,Color) OUTPUT INSERTED.Id AS Id VALUES(@pj,@name,@color)`, { pj, name, color }))[0].Id;
+  const tag = {
+    'Thiết kế giao diện trang chủ': ['Frontend'], 'Xây dựng API đăng nhập': ['Backend'], 'Thiết kế cơ sở dữ liệu': ['Database'],
+    'Viết tài liệu hướng dẫn': ['Tài liệu'], 'Kiểm thử chức năng giỏ hàng': ['Bug', 'Frontend'], 'Tối ưu truy vấn SQL': ['Database', 'Backend'],
+  };
+  for (const [title, names] of Object.entries(tag))
+    for (const n of names) await q('INSERT INTO TaskLabels(TaskId,LabelId) VALUES(@t,@l)', { t: taskIds[title], l: L[n] });
+  const subs = {
+    'Thiết kế giao diện trang chủ': [['Vẽ wireframe', 1], ['Chọn bảng màu', 1], ['Làm responsive', 0], ['Thêm Dark Mode', 0]],
+    'Xây dựng API đăng nhập': [['Băm mật khẩu scrypt', 1], ['Cấp JWT trong cookie', 1], ['Viết middleware', 0]],
+    'Kiểm thử chức năng giỏ hàng': [['Thêm sản phẩm', 0], ['Xoá sản phẩm', 0], ['Tính tổng tiền', 0]],
+  };
+  for (const [title, items] of Object.entries(subs))
+    for (const [i, [t, d]] of items.entries())
+      await q('INSERT INTO Subtasks(TaskId,Title,IsDone,Position) VALUES(@tid,@t,@d,@p)', { tid: taskIds[title], t, d, p: i + 1 });
 }
 console.log('Seed xong. Tài khoản: admin@taskflow.local / Admin@123, manager@taskflow.local / Manager@123, member1@taskflow.local / Member@123');
 await pool.close();
